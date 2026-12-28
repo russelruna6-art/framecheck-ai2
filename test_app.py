@@ -10,7 +10,8 @@ from streamlit.testing.v1 import AppTest
 from review import sample, timestamp, conclusion
 from export import report
 from models import session, score
-from extract import encoder_hint
+from extract import encoder_hint, generator_hint
+from review import outcome, source_line
 
 
 def make_clip(n=24, container="mp4"):
@@ -62,6 +63,39 @@ class TestReview(unittest.TestCase):
         self.assertEqual(timestamp(59.97),"01:00.0")
         self.assertEqual(encoder_hint({"encoder":"<script>"}),"Unknown")
         self.assertEqual(encoder_hint({"software":"CapCut 1"}),"CapCut")
+
+    def test_spoken_outcomes(self):
+        for scores,state in [([0.5]*12,"clear"),([0.7]*12,"flagged"),
+                             ([0.8]+[0.2]*11,"mixed"),([.95]*3,"unclear")]:
+            r=dict(scores=scores,requested=12,width=480,height=854,times=list(range(len(scores))))
+            self.assertEqual(outcome(r),state)
+            self.assertTrue((Path(__file__).parent/"voice"/(state+".mp3")).stat().st_size>5000)
+            if state in ("mixed","flagged"):
+                self.assertEqual(source_line(r),"AI source · Unknown")
+                self.assertIn("unverified",source_line(dict(r,generator="Google Veo")))
+            else:
+                self.assertIsNone(source_line(dict(r,generator="Google Veo")))
+
+    def test_source_tag(self):
+        self.assertEqual(generator_hint({"software":"OpenAI Sora 2"}),"OpenAI Sora")
+        self.assertEqual(generator_hint({},{"GENERATOR":"Google Veo 3.1"}),"Google Veo")
+        self.assertIsNone(generator_hint({"encoder":"Lavf59","title":"Google Veo","comment":"OpenAI Sora"}))
+        self.assertIsNone(generator_hint({"software":"CapCut 2","generator":"Sora<script>"}))
+        self.assertIsNone(generator_hint({"generator":"Kling AI"},{"generator":"Pika"}))
+
+    def test_container_tags(self):
+        import io
+        original=make_clip()
+        out=io.BytesIO()
+        with av.open(io.BytesIO(original)) as src, av.open(out,"w",format="mp4",options={"movflags":"use_metadata_tags"}) as dst:
+            dst.metadata["generator"]="Google Veo 3.1"
+            track=dst.add_stream_from_template(src.streams.video[0])
+            for packet in src.demux(video=0):
+                if packet.dts is not None:
+                    packet.stream=track
+                    dst.mux(packet)
+        r,_=sample(out.getvalue(),"mp4")
+        self.assertEqual(r["generator"],"Google Veo")
 
     def test_score(self):
         from PIL import Image

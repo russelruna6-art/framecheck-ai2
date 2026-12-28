@@ -1,6 +1,6 @@
 """Short-lived media worker. Reads a single local file and writes bounded crops."""
 import json
-import math
+import re
 from pathlib import Path
 import sys
 
@@ -12,6 +12,34 @@ def encoder_hint(tags):
         if label.lower() in raw:
             return label if label != "Lavf" else "FFmpeg library"
     return "Unknown"
+
+
+# Only accept a specific generator in a structured field, never a filename,
+# title, caption, URL, uploader description or a general-purpose editor.
+_GENERATORS = {
+    "openai sora": "OpenAI Sora", "sora": "OpenAI Sora",
+    "google veo": "Google Veo", "veo": "Google Veo",
+    "runway": "Runway", "runwayml": "Runway", "runway gen": "Runway",
+    "kling": "Kling AI", "kling ai": "Kling AI", "pika": "Pika",
+    "pika labs": "Pika", "luma dream machine": "Luma Dream Machine",
+    "adobe firefly": "Adobe Firefly", "heygen": "HeyGen", "synthesia": "Synthesia",
+}
+_FIELDS = {"generator", "ai_generator", "generated_by", "generation_model",
+           "ai_model", "software", "encoder", "com.apple.quicktime.software"}
+
+
+def generator_hint(*groups):
+    found = set()
+    for tags in groups:
+        for key, value in tags.items():
+            if str(key).strip().lower() not in _FIELDS or len(str(value)) > 80:
+                continue
+            name = " ".join(str(value).casefold().split())
+            # Allow a version after an exact name, e.g. "Google Veo 3.1".
+            base = re.sub(r"[ -]v?[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$", "", name)
+            if base in _GENERATORS:
+                found.add(_GENERATORS[base])
+    return next(iter(found)) if len(found)==1 else None
 
 
 def inspect_video(path):
@@ -78,7 +106,8 @@ def inspect_video(path):
             raise ValueError("No readable frames. Try a standard H.264 MP4 export.")
         return dict(duration=dur, width=width, height=height, times=times,
                     audio=bool(video.streams.audio), requested=n, codec=codec.name,
-                    encoder=encoder_hint(video.metadata))
+                    encoder=encoder_hint(video.metadata),
+                    generator=generator_hint(video.metadata, stream.metadata))
 
 
 if __name__ == "__main__":

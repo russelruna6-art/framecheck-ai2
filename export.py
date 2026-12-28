@@ -3,7 +3,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 from models import VISION_REV
-from review import timestamp
+from review import timestamp, source_line
 
 
 def report(r):
@@ -25,6 +25,8 @@ def report(r):
     line(786, "FRAMECHECK    /    02      +      VISUAL SCREENING",10,"#086659",True)
     line(742,r["heading"],24,bold=True)
     paragraph(713,r["summary"])
+    if source_line(r):
+        line(664,source_line(r).replace("·","/"),11,bold=True)
     line(638, f"{timestamp(r['duration'])}   /   {r['width']} x {r['height']}   /   {r['codec'].upper()}   /   Audio " +
          ("present, untested" if r["audio"] else "absent"),11,bold=True)
     line(616,"Encoder tag (unverified)    /    "+r["encoder"])
@@ -36,7 +38,7 @@ def report(r):
         for x,txt in [(43,str(i+1)),(135,timestamp(t)),(237,f"{s:.4f}"),(405,"Flagged" if s>.5 else "Below or at threshold")]:
             line(y,txt,10,x=x)
     line(224,"How to interpret this screen",13,bold=True)
-    paragraph(202,"A single image model inspected 384 x 384 centre crops at selected positions. A score above 0.50 flags a crop for review. This score is not a probability that the video is fake. Compression can cause errors. An encoder tag is not proof of editing. The scan cannot verify the event, identify an editing app or evaluate speech, lip sync or motion.")
+    paragraph(202,"A single image model inspected 384 x 384 centre crops at selected positions. A score above 0.50 flags a crop for review. This score is not a probability that the video is fake. Compression can cause errors. File tags can be changed. They cannot prove which tool created the video. The scan cannot verify the event, identify an editing app or evaluate speech, lip sync or motion.")
     line(100,"CommunityForensics DeepfakeDet-ViT    /    FP32",10,bold=True)
     line(82,"Model revision    "+VISION_REV,9)
     line(50,"Experimental results. Verify the source independently before sharing.",10,"#086659",True)

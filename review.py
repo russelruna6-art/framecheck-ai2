@@ -42,26 +42,40 @@ def timestamp(t):
     return f"{tenths//600:02}:{tenths//10%60:02}.{tenths%10}"
 
 
+def outcome(result):
+    scores = result["scores"]
+    n = len(scores)
+    if n < 4 or n < 0.75*result["requested"] or min(result["width"],result["height"]) < 224:
+        return "unclear"
+    count = sum(s > 0.5 for s in scores)
+    if count == 0:
+        return "clear"
+    return "flagged" if count == n else "mixed"
+
+
+def source_line(result):
+    if outcome(result) not in {"flagged","mixed"}:
+        return None
+    name = result.get("generator")
+    if name:
+        return f"Possible AI source · {name} (unverified file tag)"
+    return "AI source · Unknown"
+
+
 def conclusion(result):
+    state = outcome(result)
     scores = result["scores"]
     count = sum(s > 0.5 for s in scores)
     n = len(scores)
+    if state == "unclear":
+        return "Limited evidence", "Try a longer or clearer clip."
+    if state == "clear":
+        return "The frames we checked look real", f"No AI signs flagged in {n} sampled areas. This check covers only part of the video."
     peak = max(range(n), key=scores.__getitem__)
-    if n < 4 or n < 0.75*result["requested"] or min(result["width"],result["height"])<224:
-        return "Limited evidence", ("The clip has too few usable samples or too little detail for a reliable screen. "
-                                    "Please check a clearer or longer original.")
-    if count:
-        headline = "Frames to review"
-        message = (f"The image model flagged {count} of {n} sampled centre crops. "
-                   f"The strongest signal was at {result['times'][peak]:.1f} seconds. "
-                   "Compression and visual effects can also trigger this detector. "
-                   "These flags alone cannot confirm AI editing.")
-    else:
-        headline = "No sampled frames flagged"
-        message = (f"None of the {n} sampled centre crops crossed the image model's alert threshold. "
-                   "Edits between samples or outside the crop may be missed. "
-                   "This does not establish that the video is authentic.")
-    return headline, message
+    headline = ("The frames we checked look AI-generated" if state == "flagged"
+                else "Parts of your video may be AI-generated")
+    return headline, (f"{count} of {n} sampled areas flagged. Strongest signal at "
+                      f"{timestamp(result['times'][peak])}. Compression can cause false alarms.")
 
 
 def analyse(data, ext, model, progress=lambda x: None):
