@@ -35,6 +35,8 @@ class TestExtra(unittest.TestCase):
         r=dict(scores=[.1]*4,requested=4,width=320,height=480,whole=[[.01,.02,.97]]*4,advanced=True,audio=False)
         self.assertEqual(ensemble(r),"no_majority_flag")
         self.assertEqual(spoken_result(r),"clear")
+        self.assertEqual(conclusion(r)[0],"Your video looks real")
+        self.assertIn("Both checks",conclusion(r)[1])
         self.assertEqual(spoken_result(dict(r,scores=[.9]*4)),"inconclusive")
         self.assertEqual(ensemble(dict(r,scores=[.9]*4)),"inconclusive")
         self.assertEqual(ensemble(dict(r,whole=[])),"insufficient")
@@ -42,17 +44,19 @@ class TestExtra(unittest.TestCase):
         r.update(scores=[.9]*4,whole=[[.9,.04,.06]]*4,style=[[.86,.04,.06,.02,.02]]*3)
         self.assertEqual(ensemble(r),"flag")
         self.assertEqual(spoken_result(r),"joint")
+        self.assertEqual(conclusion(r)[0],"Your video looks AI-generated")
         self.assertIn("similarity only",family(r))
         self.assertIn("No audio track",dict(detail_rows(r)).values())
 
     def test_plain_results(self):
         r=dict(scores=[.01]*12,requested=12,width=640,height=360,times=list(range(12)))
-        self.assertEqual(conclusion(r),("The frames we checked look real",
-                         "We found no signs of AI generation in the centre of 12 frames."))
+        self.assertEqual(conclusion(r),("Your video looks real",
+                         "We checked the centre of 12 frames and found no signs of AI generation. "
+                         "The quick scan skips the edges of the picture and the sound."))
         self.assertEqual(spoken_result(r),"clear")
         self.assertEqual(spoken_result(dict(r,generator="Google Veo")),"inconclusive")
         fake=dict(r,scores=[.9]*12)
-        self.assertIn("look AI-generated",conclusion(fake)[0])
+        self.assertEqual(conclusion(fake)[0],"Your video looks AI-generated")
         self.assertEqual(spoken_result(fake),"flagged")
         mixed=dict(r,scores=[.01]*11+[.8])
         self.assertIn("1 of 12",conclusion(mixed)[1])

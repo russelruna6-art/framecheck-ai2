@@ -96,28 +96,32 @@ def verdict(result):
         counts = (f"The first check found signs of AI generation in {count} of {n} frame centres. "
                   f"The second found signs in {full} of {n} full frames.")
         if comparison == "inconclusive":
-            return "The results are inconclusive", counts, "inconclusive"
+            return "We can’t tell if it’s real or AI-generated", counts, "inconclusive"
         if comparison == "flag":
-            return "The video looks AI-generated", counts, "joint"
+            return "Your video looks AI-generated", counts, "joint"
         if count or full:
-            return "The results are inconclusive", counts, "inconclusive"
+            return "We can’t tell if it’s real or AI-generated", counts, "inconclusive"
 
     if state == "clear":
         from provenance import GENERATORS
         tools = result.get("credential", {}).get("actions", [])
         if (result.get("generator") or result.get("conflicting_tags")
                 or any(role=="Created" and tool in GENERATORS.values() for role,tool in tools)):
-            return ("The results are inconclusive",
+            return ("We can’t tell if it’s real or AI-generated",
                     "The frames look real, but the file mentions an AI generator. See the file history below.",
                     "inconclusive")
-        area = "the full image in" if result.get("advanced") else "the centre of"
-        return ("The frames we checked look real",
-                f"We found no signs of AI generation in {area} {n} frames.", "clear")
+        if result.get("advanced"):
+            reason = (f"Both checks found no signs of AI generation in the {n} frames we sampled. "
+                      "This result only covers the pictures, not the sound.")
+        else:
+            reason = (f"We checked the centre of {n} frames and found no signs of AI generation. "
+                      "The quick scan skips the edges of the picture and the sound.")
+        return "Your video looks real", reason, "clear"
 
     peak = max(range(n), key=scores.__getitem__)
     when = timestamp(result["times"][peak])
     if state == "flagged":
-        return ("The frames we checked look AI-generated",
+        return ("Your video looks AI-generated",
                 f"We found signs of AI generation in the centre of all {n} frames we checked. "
                 f"The strongest sign appeared at {when}.", "flagged")
     return ("Parts of your video may be AI-generated",

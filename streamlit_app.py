@@ -141,7 +141,7 @@ if upload is not None and "review" in st.session_state:
         with cols[1]:
             st.download_button("Download PDF report",report(r,st.session_state.get("explanation")),"framecheck-report.pdf","application/pdf",
                 width="stretch",on_click="ignore")
-        st.caption("This is a visual estimate. It can miss edits between frames or outside the areas checked.")
+        st.caption("This estimate can miss edits. It cannot confirm that the video is authentic.")
         st.divider()
         st.subheader("Where did this video come from?")
         rows(source_rows(r))
