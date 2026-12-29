@@ -45,7 +45,7 @@ class TestReview(unittest.TestCase):
     def test_short(self):
         r,crops=sample(make_clip(1),"mp4")
         self.assertEqual(len(crops),1)
-        self.assertEqual(conclusion(dict(r,scores=[.99]))[0],"Limited evidence")
+        self.assertEqual(conclusion(dict(r,scores=[.99]))[0],"We can’t tell from this video")
 
     def test_longer(self):
         r,crops=sample(make_clip(380,"avi"),"avi")
@@ -70,7 +70,7 @@ class TestReview(unittest.TestCase):
             r=dict(scores=scores,requested=12,width=480,height=854,times=list(range(len(scores))))
             self.assertEqual(outcome(r),state)
             self.assertTrue((Path(__file__).parent/"voice"/(state+".mp3")).stat().st_size>5000)
-            self.assertEqual(spoken_result(r),"low" if state=="clear" else state)
+            self.assertEqual(spoken_result(r),state)
 
     def test_source_tag(self):
         self.assertEqual(generator_hint({"software":"OpenAI Sora 2"}),"OpenAI Sora")

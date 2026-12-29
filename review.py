@@ -75,33 +75,58 @@ def outcome(result):
     return "flagged" if count == n else "mixed"
 
 
-def conclusion(result):
+def verdict(result):
+    """One source of truth for the screen, spoken result and PDF."""
     state = outcome(result)
     scores = result["scores"]
-    count = sum(s > 0.5 for s in scores)
     n = len(scores)
+    count = sum(s > 0.5 for s in scores)
     if state == "unclear":
-        return "Limited evidence", "Try a longer or clearer clip."
+        reason = ("The video resolution is too low." if min(result["width"], result["height"]) < 224
+                  else "We could not check enough frames.")
+        return "We can’t tell from this video", reason + " Try a longer or clearer clip.", "unclear"
+
+    full = 0
     if result.get("advanced"):
-        comparison=ensemble(result)
-        if comparison=="insufficient":
-            return "Comparison unavailable",f"The centre scan flagged {count} of {n} areas. The full-frame check could not finish."
-        full=sum(max(a,d)>real for a,d,real in result["whole"])
-        counts=f"The centre scan flagged {count} of {n} crops. The second model flagged {full} of {n} full frames."
-        if comparison=="inconclusive":
-            return "Inconclusive visual result",counts+" The two checks did not reach a shared majority."
-        if comparison=="flag":
-            return "Both checks found signs of AI generation",counts+" False alarms are possible."
-        if count or full or result.get("generator") or result.get("credential",{}).get("actions"):
-            return "No majority signal in either view",counts+" Check the individual results below."
-        return "No strong visual signs of AI generation",counts+" This cannot confirm the video is real."
+        comparison = ensemble(result)
+        if comparison == "insufficient":
+            return ("We can’t tell from this video",
+                    "The second check could not finish. Try the quick scan.", "inconclusive")
+        full = sum(max(a, d) > real for a, d, real in result["whole"])
+        counts = (f"The first check found signs of AI generation in {count} of {n} frame centres. "
+                  f"The second found signs in {full} of {n} full frames.")
+        if comparison == "inconclusive":
+            return "The results are inconclusive", counts, "inconclusive"
+        if comparison == "flag":
+            return "The video looks AI-generated", counts, "joint"
+        if count or full:
+            return "The results are inconclusive", counts, "inconclusive"
+
     if state == "clear":
-        return "No sampled crops flagged", f"No AI signs flagged in {n} sampled areas. This check covers only part of the video."
+        from provenance import GENERATORS
+        tools = result.get("credential", {}).get("actions", [])
+        if (result.get("generator") or result.get("conflicting_tags")
+                or any(role=="Created" and tool in GENERATORS.values() for role,tool in tools)):
+            return ("The results are inconclusive",
+                    "The frames look real, but the file mentions an AI generator. See the file history below.",
+                    "inconclusive")
+        area = "the full image in" if result.get("advanced") else "the centre of"
+        return ("The frames we checked look real",
+                f"We found no signs of AI generation in {area} {n} frames.", "clear")
+
     peak = max(range(n), key=scores.__getitem__)
-    headline = ("The frames we checked look AI-generated" if state == "flagged"
-                else "Parts of your video may be AI-generated")
-    return headline, (f"{count} of {n} sampled areas flagged. Strongest signal at "
-                      f"{timestamp(result['times'][peak])}. Compression can cause false alarms.")
+    when = timestamp(result["times"][peak])
+    if state == "flagged":
+        return ("The frames we checked look AI-generated",
+                f"We found signs of AI generation in the centre of all {n} frames we checked. "
+                f"The strongest sign appeared at {when}.", "flagged")
+    return ("Parts of your video may be AI-generated",
+            f"We found signs of AI generation in {count} of {n} frames. "
+            f"The strongest sign appeared at {when}.", "mixed")
+
+
+def conclusion(result):
+    return verdict(result)[:2]
 
 
 def analyse(data, ext, model, progress=lambda x: None, advanced=True):
@@ -185,12 +210,4 @@ def detail_rows(r):
     return entries
 
 def spoken_result(r):
-    if outcome(r)=="unclear":
-        return "unclear"
-    if not r.get("advanced"):
-        return "low" if outcome(r)=="clear" else outcome(r)
-    if ensemble(r)=="flag":
-        return "joint"
-    if ensemble(r)=="no_majority_flag":
-        return "low"
-    return "inconclusive"
+    return verdict(r)[2]

@@ -134,16 +134,14 @@ if upload is not None and "review" in st.session_state:
         r["heading"],r["summary"]=conclusion(r)
         st.subheader(r["heading"])
 
-        st.caption(r["summary"])
+        st.write(r["summary"])
         cols=st.columns(2)
         with cols[0]:
             speak(data=recording(spoken_result(r)),key="read_"+r["digest"])
         with cols[1]:
             st.download_button("Download PDF report",report(r,st.session_state.get("explanation")),"framecheck-report.pdf","application/pdf",
                 width="stretch",on_click="ignore")
-        st.caption("The AI voice summarises the visual checks. No result proves that a video is real or fake.")
-        if not r.get("advanced"):
-            st.caption("Quick scan · Centre crops and file history only. Faces, full frames and sound were not checked.")
+        st.caption("This is a visual estimate. It can miss edits between frames or outside the areas checked.")
         st.divider()
         st.subheader("Where did this video come from?")
         rows(source_rows(r))
@@ -153,8 +151,10 @@ if upload is not None and "review" in st.session_state:
         cols=st.columns(3)
         cols[0].metric("Duration",timestamp(r["duration"]))
         cols[1].metric("Frame size",f"{r['width']} × {r['height']}")
-        cols[2].metric("Crops flagged",f"{sum(v>.5 for v in r['scores'])} / {len(frames)}")
+        cols[2].metric("Frames with AI signs",f"{sum(v>.5 for v in r['scores'])} / {len(frames)}")
         with st.expander("File details"):
+            if not r.get("advanced"):
+                st.caption("Quick scan only. Faces, full frames and sound were not checked separately.")
             st.caption(f"Encoder tag · {r['encoder']}  /  Audio track · {'Present' if r['audio'] else 'Absent'}")
             st.caption("File tags can change or disappear. An export tool alone cannot tell us who created a clip or whether AI was used.")
     if r.get("advanced"):

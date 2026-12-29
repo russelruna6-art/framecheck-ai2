@@ -26,3 +26,7 @@ The browser uploads the video to the app host. A temporary directory contains th
 ## Pilot evaluation
 
 The [pilot summary](PILOT.md) gives counts and limitations. The [evaluation script](evaluate.py) uses the same comparison as the app. No uploaded media, reference clips or trained weights are stored in this repository.
+
+## Plain-language results
+
+When the quick scan finds no visual signs in the sampled regions, the result says “The frames we checked look real.” This describes the checked frames only. It does not verify the entire video. An all-positive quick scan reports that the checked frames look AI-generated. A mixed scan reports the count and time of the strongest signal. If a recognised generator tag conflicts with an otherwise clear scan, the summary reports an inconclusive result. File tags never modify the model scores. The optional comparison can also produce an inconclusive summary when a minority of its samples indicate possible AI generation, even when neither model reaches a majority. The pilot evaluates the underlying majority rule.

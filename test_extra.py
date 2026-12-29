@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from provenance import source_rows,source_note,read_actions,encoder_hint
 from explain import fit, MASKS, explain, overlay
-from review import spoken_result, ensemble, family, detail_rows, sample
+from review import conclusion, spoken_result, ensemble, family, detail_rows, sample
 from test_app import make_clip
 
 
@@ -34,7 +34,7 @@ class TestExtra(unittest.TestCase):
     def test_ensemble(self):
         r=dict(scores=[.1]*4,requested=4,width=320,height=480,whole=[[.01,.02,.97]]*4,advanced=True,audio=False)
         self.assertEqual(ensemble(r),"no_majority_flag")
-        self.assertEqual(spoken_result(r),"low")
+        self.assertEqual(spoken_result(r),"clear")
         self.assertEqual(spoken_result(dict(r,scores=[.9]*4)),"inconclusive")
         self.assertEqual(ensemble(dict(r,scores=[.9]*4)),"inconclusive")
         self.assertEqual(ensemble(dict(r,whole=[])),"insufficient")
@@ -44,6 +44,22 @@ class TestExtra(unittest.TestCase):
         self.assertEqual(spoken_result(r),"joint")
         self.assertIn("similarity only",family(r))
         self.assertIn("No audio track",dict(detail_rows(r)).values())
+
+    def test_plain_results(self):
+        r=dict(scores=[.01]*12,requested=12,width=640,height=360,times=list(range(12)))
+        self.assertEqual(conclusion(r),("The frames we checked look real",
+                         "We found no signs of AI generation in the centre of 12 frames."))
+        self.assertEqual(spoken_result(r),"clear")
+        self.assertEqual(spoken_result(dict(r,generator="Google Veo")),"inconclusive")
+        fake=dict(r,scores=[.9]*12)
+        self.assertIn("look AI-generated",conclusion(fake)[0])
+        self.assertEqual(spoken_result(fake),"flagged")
+        mixed=dict(r,scores=[.01]*11+[.8])
+        self.assertIn("1 of 12",conclusion(mixed)[1])
+        self.assertIn("00:11.0",conclusion(mixed)[1])
+        self.assertEqual(spoken_result(mixed),"mixed")
+        r.update(advanced=True,whole=[[.1,.1,.8]]*12,scores=mixed["scores"])
+        self.assertEqual(spoken_result(r),"inconclusive")
 
     def test_additive(self):
         effect=[.01,.3,-.12,.04]
