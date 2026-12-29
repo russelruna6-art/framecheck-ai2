@@ -102,3 +102,16 @@ def score(model, crop):
 
 if __name__ == "__main__":
     print("Verified", asset(WEIGHTS))
+
+# Separate, optional checks. No upload data is included in download requests.
+for name, repo, revision, filename, digest in (
+    ("face.onnx","opencv/face_detection_yunet","3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+     "face_detection_yunet_2023mar.onnx","8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
+    ("second.onnx","prithivMLmods/AI-vs-Deepfake-vs-Real-ONNX","8a3d50ffa59655423ccaa7d2b3270cba20921cef",
+     "onnx/model_quantized.onnx","963928272f1cb828a7ce6c39a5975d7c661e27dfbd6e8b96eea74de406fe9f53"),
+    ("aasist.onnx","SpeechAntiSpoofingBenchmarks/AASIST","7953a1ef6af1e077b8744a26709a4c39572cae5c",
+     "aasist.onnx","130e536266b7c537f9a13029e1612a9f392fd1cc827783683b6d1c062a3db5e1"),
+    ("origin.onnx","onnx-community/ai-source-detector-ONNX","9a1c4127b96f6b76e7674c01af2642bf248e5950",
+     "onnx/model_quantized.onnx","d4f79e8e6d76ae4a42e9bdebdd7321e746706060148136a2e52edf5121516226"),
+):
+    FILES[name]=(f"https://huggingface.co/{repo}/resolve/{revision}/{filename}",digest)

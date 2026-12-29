@@ -5,42 +5,7 @@ from pathlib import Path
 import sys
 
 
-def encoder_hint(tags):
-    # Never reflect arbitrary metadata in the UI, speech or PDF.
-    raw = " ".join(str(tags.get(k,""))[:250] for k in ("encoder","software","com.apple.quicktime.software")).lower()
-    for label in ("CapCut","Adobe Premiere","DaVinci Resolve","Final Cut Pro","HandBrake","iMovie","Lavf"):
-        if label.lower() in raw:
-            return label if label != "Lavf" else "FFmpeg library"
-    return "Unknown"
-
-
-# Only accept a specific generator in a structured field, never a filename,
-# title, caption, URL, uploader description or a general-purpose editor.
-_GENERATORS = {
-    "openai sora": "OpenAI Sora", "sora": "OpenAI Sora",
-    "google veo": "Google Veo", "veo": "Google Veo",
-    "runway": "Runway", "runwayml": "Runway", "runway gen": "Runway",
-    "kling": "Kling AI", "kling ai": "Kling AI", "pika": "Pika",
-    "pika labs": "Pika", "luma dream machine": "Luma Dream Machine",
-    "adobe firefly": "Adobe Firefly", "heygen": "HeyGen", "synthesia": "Synthesia",
-}
-_FIELDS = {"generator", "ai_generator", "generated_by", "generation_model",
-           "ai_model", "software", "encoder", "com.apple.quicktime.software"}
-
-
-def generator_hint(*groups):
-    found = set()
-    for tags in groups:
-        for key, value in tags.items():
-            if str(key).strip().lower() not in _FIELDS or len(str(value)) > 80:
-                continue
-            name = " ".join(str(value).casefold().split())
-            # Allow a version after an exact name, e.g. "Google Veo 3.1".
-            base = re.sub(r"[ -]v?[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$", "", name)
-            if base in _GENERATORS:
-                found.add(_GENERATORS[base])
-    return next(iter(found)) if len(found)==1 else None
-
+from provenance import encoder_hint, generator_hint, names, GENERATORS, FIELDS
 
 def inspect_video(path):
     import av
@@ -95,6 +60,9 @@ def inspect_video(path):
                 w,h = img.size
                 if max(w,h)>6*min(w,h):
                     continue
+                wide=img.copy()
+                wide.thumbnail((640,640))
+                wide.save(path.parent/f"wide{len(times)}.png",compress_level=1)
                 img = img.resize((440*w//min(w,h),440*h//min(w,h)),Image.Resampling.BICUBIC)
                 x,y = (img.width-384)//2, (img.height-384)//2
                 crop = img.crop((x,y,x+384,y+384))
@@ -106,7 +74,8 @@ def inspect_video(path):
             raise ValueError("No readable frames. Try a standard H.264 MP4 export.")
         return dict(duration=dur, width=width, height=height, times=times,
                     audio=bool(video.streams.audio), requested=n, codec=codec.name,
-                    encoder=encoder_hint(video.metadata),
+                    encoder=encoder_hint(video.metadata,stream.metadata),
+                    conflicting_tags=len(names([video.metadata,stream.metadata],FIELDS,GENERATORS))>1,
                     generator=generator_hint(video.metadata, stream.metadata))
 
 

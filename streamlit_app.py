@@ -4,9 +4,11 @@ import base64
 import hashlib
 import threading
 import streamlit as st
-from models import session
-from review import TYPES, analyse, timestamp, outcome, source_line, conclusion
+from models import session, score
+from review import TYPES, analyse, timestamp, spoken_result, conclusion, detail_rows, joint_text
 from export import report
+from provenance import source_rows, source_note
+from explain import explain, overlay
 
 st.set_page_config(page_title="Framecheck · Video review",page_icon="🔎",layout="centered")
 st.html("""<style>
@@ -31,7 +33,7 @@ st.html("""<style>
 st.html("""<div class="fc-nav"><div class="fc-title">
 <img width="32" height="32" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGFyaWEtaGlkZGVuPSJ0cnVlIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOSIgZmlsbD0iIzA4NjY1OSIvPgo8cGF0aCBkPSJNNyAxM1Y4aDZNMTkgOGg2djVNNyAxOXY1aDZNMTkgMjRoNnYtNSIgc3Ryb2tlPSIjYzNmZmQ2IiBzdHJva2Utd2lkdGg9IjIuMiIgZmlsbD0ibm9uZSIvPgo8cGF0aCBkPSJNMTMgMTEgTDIxIDE2IEwxMyAyMVoiIGZpbGw9IndoaXRlIi8+PC9zdmc+">Framecheck</div><div class="fc-ver">V2 &nbsp; / &nbsp; EARLY ACCESS</div></div>
 <div class="fc-hero"><div class="fc-tag">VISUAL SCREENING</div>
-<div class="fc-head" role="heading" aria-level="1">Look closer at a video.</div><p>Check selected frames for signs of AI generation. See exactly which crops the model checked, with timestamps and a short voice result.</p>
+<div class="fc-head" role="heading" aria-level="1">Look closer at a video.</div><p>Screen a video for signs of AI generation, check its editing history and listen to a short result.</p>
 <img class="fc-art" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJmYy1hcnQiIHZpZXdCb3g9IjAgMCAyMjAgMTkwIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CjxkZWZzPjxwYXR0ZXJuIGlkPSJkb3RzIiB3aWR0aD0iMTIiIGhlaWdodD0iMTIiIHBhdHRlcm5Vbml0cz0idXNlclNwYWNlT25Vc2UiPjxjaXJjbGUgY3g9IjMiIGN5PSIzIiByPSIxIiBmaWxsPSIjNTY5NThhIi8+PC9wYXR0ZXJuPjwvZGVmcz4KPHJlY3Qgd2lkdGg9IjIyMCIgaGVpZ2h0PSIxOTAiIGZpbGw9InVybCgjZG90cykiLz4KPGcgZmlsbD0iIzE4NDg0NSIgc3Ryb2tlPSIjNmJhNDlhIiBzdHJva2Utd2lkdGg9IjEuNSI+CjxyZWN0IHg9IjcyIiB5PSIyNSIgd2lkdGg9IjEyNCIgaGVpZ2h0PSIxMDkiIHJ4PSIxMiIvPgo8cmVjdCB4PSI1NSIgeT0iNDAiIHdpZHRoPSIxMjQiIGhlaWdodD0iMTA5IiByeD0iMTIiLz4KPHJlY3QgeD0iMzgiIHk9IjU1IiB3aWR0aD0iMTI0IiBoZWlnaHQ9IjEwOSIgcng9IjEyIiBmaWxsPSIjMjI2NzViIiBzdHJva2U9IiM4ZmUyYmQiLz48L2c+CjxwYXRoIGQ9Ik01NCA4N1Y3Mkg3MCBNMTMwIDcySDE0NlY4NyBNNTQgMTMyVjE0N0g3MCBNMTMwIDE0N0gxNDZWMTMyIiBmaWxsPSJub25lIiBzdHJva2U9IiNjMWY2Y2MiIHN0cm9rZS13aWR0aD0iMyIvPgo8cGF0aCBkPSJNODYgODYgTDEyNSAxMTAgTDg2IDEzNFoiIGZpbGw9IiNjMWY2Y2MiLz48cGF0aCBkPSJNMTggMTExSDE4NSIgc3Ryb2tlPSIjNjZmMmFlIiBzdHJva2Utd2lkdGg9IjIiLz48L3N2Zz4="></div>""")
 
 @st.cache_resource
@@ -70,18 +72,32 @@ speak = st.components.v2.component("framecheck_voice",
     }""")
 
 
+def rows(items):
+    for label,value in items:
+        left,right=st.columns([.38,.62],gap="small")
+        left.markdown(f"**{label}**")
+        right.write(value)
+
+
 def clear():
     st.session_state.pop("review",None)
+    st.session_state.pop("explanation",None)
 
 
 with st.container(border=True):
     st.subheader("Choose a video")
     st.caption("Up to 100 MB and 10 minutes  ·  No face required")
+    st.caption("Experimental screening. These checks can miss generated videos and flag real ones.")
     st.html('<div class="fc-note">Your file goes to the server running this app. It uses temporary files and keeps results in this session. Use only clips you have permission to share.</div>')
     upload=st.file_uploader("Choose a video file",type=list(TYPES),max_upload_size=100,
         label_visibility="collapsed",on_change=clear,key="clip")
     if upload is not None:
         ext=Path(upload.name).suffix.lower().lstrip(".")
+        if not st.session_state.get("review"):
+            advanced=st.checkbox("Experimental checks for full frames, faces and speech",value=False,
+                help="Extra checks take longer. On the first run the server downloads additional model files. Turn this off for a quick centre-crop scan. Both modes check file history.")
+            if advanced:
+                st.caption("In a 48-video pilot the combined visual check was inconclusive 43 times. Only 2 of its 5 decisions matched the labels. Use it to compare signals, not to verify a video.")
         if not st.session_state.get("review") and st.button("Analyse video",type="primary",width="stretch"):
             slot=gate()
             if not slot.acquire(blocking=False):
@@ -93,8 +109,9 @@ with st.container(border=True):
                     model=detector()
                     progress.progress(0,text="Reading sample frames…")
                     def update(p):
-                        progress.progress(p,text=f"Screening frames · {p:.0%}")
-                    r,frames=analyse(data,ext,model,update)
+                        progress.progress(p,text="Preparing extra models…" if p<.25 else
+                                "Checking full frames, faces and sound…" if p<.4 else f"Screening centre crops · {p:.0%}")
+                    r,frames=analyse(data,ext,model,update,advanced=advanced)
                     r["digest"]=hashlib.sha256(data).hexdigest()
                     st.session_state.review=(r,frames)
                     st.rerun()
@@ -116,16 +133,22 @@ if upload is not None and "review" in st.session_state:
     with st.container(border=True):
         r["heading"],r["summary"]=conclusion(r)
         st.subheader(r["heading"])
-        if source_line(r):
-            st.markdown(f"**{source_line(r)}**")
+
         st.caption(r["summary"])
         cols=st.columns(2)
         with cols[0]:
-            speak(data=recording(outcome(r)),key="read_"+r["digest"])
+            speak(data=recording(spoken_result(r)),key="read_"+r["digest"])
         with cols[1]:
-            st.download_button("Download PDF report",report(r),"framecheck-report.pdf","application/pdf",
+            st.download_button("Download PDF report",report(r,st.session_state.get("explanation")),"framecheck-report.pdf","application/pdf",
                 width="stretch",on_click="ignore")
-        st.caption("AI voice · Visual check only. The video’s audio was not analysed.")
+        st.caption("The AI voice summarises the visual checks. No result proves that a video is real or fake.")
+        if not r.get("advanced"):
+            st.caption("Quick scan · Centre crops and file history only. Faces, full frames and sound were not checked.")
+        st.divider()
+        st.subheader("Where did this video come from?")
+        rows(source_rows(r))
+        st.caption(source_note(r))
+        st.caption("Tags are unverified. Content Credentials are checked offline when embedded. Missing history does not indicate a fake.")
         st.divider()
         cols=st.columns(3)
         cols[0].metric("Duration",timestamp(r["duration"]))
@@ -134,6 +157,19 @@ if upload is not None and "review" in st.session_state:
         with st.expander("File details"):
             st.caption(f"Encoder tag · {r['encoder']}  /  Audio track · {'Present' if r['audio'] else 'Absent'}")
             st.caption("File tags can change or disappear. An export tool alone cannot tell us who created a clip or whether AI was used.")
+    if r.get("advanced"):
+        with st.container(border=True):
+            st.subheader("Additional checks")
+            st.caption(joint_text(r))
+            rows(detail_rows(r))
+            st.caption("The comparison uses only centre crops and full frames. A face score cannot identify a face swap. Speech and timing cover up to the first four seconds. Dubbing, noise or movement can affect them.")
+            with st.expander("How to read these checks"):
+                st.write("The comparison requires both models to agree on a majority. A tie or disagreement is inconclusive. The face check examines the largest detected face per sample.")
+                st.write("Speech screening can flag replay or synthetic speech. Mouth timing compares movement with sound energy. It cannot tell whether the speaker said these words.")
+                st.write("The style model compares images with Stable Diffusion, Midjourney and DALL-E examples. A similarity does not identify an app or a website. Other generators may be missed.")
+                if r.get("faces"):
+                    st.caption("Face crop scores by timestamp")
+                    st.write("  ·  ".join(f"{timestamp(r['times'][i])}  {v:.3f}" for i,v in r["faces"]))
     st.subheader("Sampled frames")
     st.write("These are the exact centre crops used for screening. A score above 0.50 flags a crop for review. Scores are not probabilities that the video is fake.")
     for start in range(0,len(frames),4):
@@ -145,11 +181,38 @@ if upload is not None and "review" in st.session_state:
                 st.markdown(f"**{timestamp(r['times'][i])}** · {s:.3f}")
                 if s>.5:
                     st.badge("Review",color="orange")
+    with st.container(border=True):
+        st.subheader("What influenced the score?")
+        peak=max(range(len(frames)),key=r["scores"].__getitem__)
+        st.caption(f"Compare SHAP and LIME on the highest-scoring centre crop at {timestamp(r['times'][peak])}. This runs 16 extra image checks.")
+        if "explanation" not in st.session_state and st.button("Explain this frame"):
+            slot=gate()
+            if not slot.acquire(blocking=False):
+                st.warning("Another scan is running. Please try again shortly.")
+            else:
+                bar=st.progress(0,text="Comparing original and blurred regions…")
+                try:
+                    net=detector()
+                    st.session_state.explanation=explain(frames[peak],lambda im:score(net,im),lambda v:bar.progress(v))
+                    st.rerun()
+                except Exception:
+                    st.warning("The explanation could not finish. Your original review is still available.")
+                finally:
+                    bar.empty()
+                    slot.release()
+        if "explanation" in st.session_state:
+            info=st.session_state.explanation
+            for c,k in zip(st.columns(2),["shap","lime"]):
+                c.image(overlay(frames[peak],info[k]),caption=k.upper(),width="stretch")
+            st.write("Orange regions raised the model score. Blue regions lowered it. These colours describe the model, not the location of an edit.")
+            st.caption(f"Original {info['original']:.3f} · Fully blurred {info['blur']:.3f} · LIME fit error (RMSE) {info['rmse']:.3f}. SHAP averages each region’s contribution. LIME approximates the model near this image.")
     with st.expander("File fingerprint"):
         st.caption("SHA-256 identifies this exact file. It does not verify the events shown.")
         st.code(r["digest"],language=None)
 with st.expander("What can this check tell me?",expanded=upload is None):
     st.write("The CommunityForensics image model checks up to 12 centre crops for visual patterns associated with AI generation. Results on social media videos have not been validated.")
-    st.write("Short edits, faces at the edges and audio changes can escape this check. It cannot authenticate an event or verify its caption. Compare the clip with an original source before sharing.")
+    st.write("Short edits, distant faces and changes outside the sampled audio can escape these checks. It cannot authenticate an event or verify its caption. Compare the clip with an original source before sharing.")
     st.markdown("[Read the model card](https://huggingface.co/buildborderless/CommunityForensics-DeepfakeDet-ViT)")
 
+
+st.html('<div style="text-align:center;border-top:1px solid #c8dbd5;padding:20px 0 8px;margin-top:16px;font:14px/1.55 system-ui;color:#415c58">This site is developed by <strong style="color:#086659">Md Rasel Rana</strong>.</div>')

@@ -11,7 +11,7 @@ from review import sample, timestamp, conclusion
 from export import report
 from models import session, score
 from extract import encoder_hint, generator_hint
-from review import outcome, source_line
+from review import outcome, spoken_result
 
 
 def make_clip(n=24, container="mp4"):
@@ -70,11 +70,7 @@ class TestReview(unittest.TestCase):
             r=dict(scores=scores,requested=12,width=480,height=854,times=list(range(len(scores))))
             self.assertEqual(outcome(r),state)
             self.assertTrue((Path(__file__).parent/"voice"/(state+".mp3")).stat().st_size>5000)
-            if state in ("mixed","flagged"):
-                self.assertEqual(source_line(r),"AI source · Unknown")
-                self.assertIn("unverified",source_line(dict(r,generator="Google Veo")))
-            else:
-                self.assertIsNone(source_line(dict(r,generator="Google Veo")))
+            self.assertEqual(spoken_result(r),"low" if state=="clear" else state)
 
     def test_source_tag(self):
         self.assertEqual(generator_hint({"software":"OpenAI Sora 2"}),"OpenAI Sora")
@@ -108,8 +104,10 @@ class TestReview(unittest.TestCase):
         self.assertFalse(app.exception)
         clip=make_clip()
         app.get("file_uploader")[0].upload("sample.mp4",clip,"video/mp4").run()
+        self.assertFalse(app.checkbox[0].value)
         app.button[0].click().run()
         self.assertFalse(app.exception)
+        self.assertIn("Where did this video come from?",[t.value for t in app.subheader])
         self.assertEqual(app.session_state["review"][0]["digest"],hashlib.sha256(clip).hexdigest())
         self.assertEqual(len(app.get("download_button")),1)
         app.get("file_uploader")[0].upload("bad.mp4",b"invalid","video/mp4").run()
