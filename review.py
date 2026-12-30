@@ -1,4 +1,4 @@
-"""Screen a short video without using the file name or any label as a prediction."""
+"""Screen a video without using the file name or any label as a prediction."""
 import os
 import json
 from pathlib import Path
@@ -7,9 +7,9 @@ import sys
 import tempfile
 from PIL import Image
 from models import score, asset
+from upload_limits import validate_size
 
 TYPES = ("mp4","mov","m4v","webm","mkv","avi")
-LIMIT = 100 * 1024 * 1024
 
 
 def extra(path,env,*args,timeout):
@@ -22,8 +22,9 @@ def extra(path,env,*args,timeout):
 
 
 def sample(data, ext, advanced=False, progress=lambda x:None):
-    if not data or len(data)>LIMIT or ext not in TYPES:
-        raise ValueError("Choose a supported, nonempty video up to 100 MB.")
+    if ext not in TYPES:
+        raise ValueError("Choose a supported video format.")
+    validate_size(len(data) if data is not None else 0)
     env = {k:os.environ[k] for k in ("PATH","SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LD_LIBRARY_PATH") if k in os.environ}
     env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     with tempfile.TemporaryDirectory(prefix="framecheck-") as folder:

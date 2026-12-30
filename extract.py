@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 
+from upload_limits import validate_duration
 from provenance import encoder_hint, generator_hint, names, GENERATORS, FIELDS
 
 def inspect_video(path):
@@ -26,8 +27,7 @@ def inspect_video(path):
         if min(width,height)<16 or width*height > 9_000_000 or max(width,height)>4096:
             raise ValueError("Please export the clip at 1080p or below and try again.")
         dur = float(stream.duration*stream.time_base) if stream.duration else (video.duration or 0)/av.time_base
-        if not 0 < dur <= 600:
-            raise ValueError("Use a clip with a readable duration of up to 10 minutes.")
+        validate_duration(dur)
         start = stream.start_time or 0
         n = min(12, stream.frames or 12)
         times = []

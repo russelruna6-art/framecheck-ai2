@@ -3,6 +3,9 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+import tomllib
+
+from upload_limits import MAX_UPLOAD_MB, validate_size, validate_duration
 
 import av
 import numpy as np
@@ -37,6 +40,18 @@ def make_clip(n=24, container="mp4"):
 
 
 class TestReview(unittest.TestCase):
+    def test_upload_limits(self):
+        config = Path(__file__).parent / ".streamlit" / "config.toml"
+        self.assertEqual(tomllib.loads(config.read_text())["server"]["maxUploadSize"], MAX_UPLOAD_MB)
+        validate_size(200 * 1024 * 1024)
+        validate_duration(1800)
+        for size in (0, 200 * 1024 * 1024 + 1):
+            with self.assertRaisesRegex(ValueError, "200 MB"):
+                validate_size(size)
+        for seconds in (0, 1800.01):
+            with self.assertRaisesRegex(ValueError, "30 minutes"):
+                validate_duration(seconds)
+
     def test_broken(self):
         for data,ext in [(b"","mp4"),(b"broken","mp4"),(b"0","zip")]:
             with self.assertRaises(ValueError):

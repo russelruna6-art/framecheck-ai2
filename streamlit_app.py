@@ -5,6 +5,7 @@ import hashlib
 import threading
 import streamlit as st
 from models import session, score
+from upload_limits import MAX_UPLOAD_MB, MAX_DURATION_MINUTES
 from review import TYPES, analyse, timestamp, spoken_result, conclusion, detail_rows, joint_text
 from export import report
 from provenance import source_rows, source_note
@@ -86,10 +87,10 @@ def clear():
 
 with st.container(border=True):
     st.subheader("Choose a video")
-    st.caption("Up to 100 MB and 10 minutes  ·  No face required")
+    st.caption(f"Up to {MAX_UPLOAD_MB} MB and {MAX_DURATION_MINUTES} minutes  ·  No face required")
     st.caption("Experimental screening. These checks can miss generated videos and flag real ones.")
     st.html('<div class="fc-note">Your file goes to the server running this app. It uses temporary files and keeps results in this session. Use only clips you have permission to share.</div>')
-    upload=st.file_uploader("Choose a video file",type=list(TYPES),max_upload_size=100,
+    upload=st.file_uploader("Choose a video file",type=list(TYPES),max_upload_size=MAX_UPLOAD_MB,
         label_visibility="collapsed",on_change=clear,key="clip")
     if upload is not None:
         ext=Path(upload.name).suffix.lower().lstrip(".")

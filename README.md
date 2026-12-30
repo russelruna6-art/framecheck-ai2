@@ -2,6 +2,8 @@
 
 An experimental Streamlit video screening tool developed by Md Rasel Rana. It checks a limited sample of a video and reports tool names when the file contains them. It cannot certify authenticity, identify every editor or verify a caption. Keep personal, confidential and sensitive footage off this public demo.
 
+Each video can be up to **200 MB** and **30 minutes** long. Both limits apply. The scan still samples up to 12 frames, so it may miss short edits in longer clips.
+
 ## Run
 
 Use Python 3.12. On Streamlit Community Cloud use branch `main` and file `streamlit_app.py`. No API keys are required. For local use run the following from the repository root.
